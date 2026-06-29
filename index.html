@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shokz Timeline</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --stage-scale:1;
+  --bg:#f3f5f7;
+  --gray:#d9d9d9;
+  --black:#080F0D;
+  --gap:50px;
+  --font-cn:"Noto Sans SC Medium","Noto Sans SC",sans-serif;
+  --font-en-display:"Shokz Sans Display Medium","Helvetica Neue",Arial,sans-serif;
+  --font-en-text:"Shokz Sans Text Regular","Helvetica Neue",Arial,sans-serif;
+}
+
+html,body{
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:var(--bg);
+  color:var(--black);
+}
+
+.zh{font-family:var(--font-cn);font-weight:500}
+.en{font-family:var(--font-en-display);font-weight:500}
+.en-text{font-family:var(--font-en-text);font-weight:400}
+
+.viewport{
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  background:var(--bg);
+}
+
+.stage{
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:2048px;
+  height:1152px;
+  transform:translate(-50%,-50%) scale(var(--stage-scale));
+  transform-origin:center center;
+  overflow:hidden;
+  background:var(--bg);
+  isolation:isolate;
+}
+
+.edge-mask{
+  position:absolute;
+  top:0;
+  bottom:0;
+  width:10px;
+  z-index:200;
+  background:var(--bg);
+  pointer-events:none;
+  transition:opacity .35s cubic-bezier(.22,1,.36,1);
+}
+.edge-mask.left{left:0}
+.edge-mask.right{right:0}
+
+.header{
+  position:absolute;
+  top:10px;
+  left:10px;
+  right:10px;
+  z-index:300;
+  height:70px;
+  font-size:26px;
+  line-height:1.05;
+  letter-spacing:-0.045em;
+  color:#fff;
+  mix-blend-mode:difference;
+}
+.header-left{position:absolute;left:0;top:0;cursor:pointer}
+.header-center{position:absolute;left:50%;top:0;transform:translateX(-50%);text-align:left}
+.header-right{position:absolute;right:0;top:0;text-align:left}
+
+.video-intro{
+  position:absolute;
+  inset:0;
+  z-index:60;
+  background:var(--bg);
+  opacity:1;
+  pointer-events:none;
+}
+.video-intro video{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+.cards-scene{
+  position:absolute;
+  inset:0;
+  z-index:20;
+  opacity:0;
+  pointer-events:none;
+}
+.cards-scene.is-active{pointer-events:auto}
+
+.cards-track{
+  position:absolute;
+  left:0;
+  top:340px;
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+  will-change:transform;
+}
+
+.card{
+  position:relative;
+  width:308px;
+  height:410px;
+  flex:0 0 308px;
+  cursor:pointer;
+  overflow:visible;
+  transform-origin:left top;
+  transition:
+    width 260ms cubic-bezier(0.22,1,0.36,1),
+    flex-basis 260ms cubic-bezier(0.22,1,0.36,1),
+    height 260ms cubic-bezier(0.22,1,0.36,1);
+}
+.card.is-active-card,
+.card:hover{
+  width:450px;
+  flex-basis:450px;
+  height:599px;
+}
+
+.card-note{
+  position:absolute;
+  left:0;
+  top:-58px;
+  font-size:20px;
+  line-height:1.08;
+  white-space:nowrap;
+}
+
+.card-fill,
+.card-image{
+  width:100%;
+  height:100%;
+  display:block;
+}
+
+.card-image{
+  object-fit:contain;
+  background:#026AF4;
+}
+
+.red{background:#FD3F42}
+.orange{background:#FF7B3C}
+.purple{background:#AB4AF0}
+.green{background:#42DA59}
+.blue{background:#026AF4}
+.black{background:#080F0D}
+
+.note-red{color:#FD3F42}
+.note-orange{color:#FF7B3C}
+.note-purple{color:#AB4AF0}
+.note-green{color:#21bf36}
+.note-blue{color:#026AF4}
+.note-black{color:#666}
+
+/* Detail */
+.detail-page{
+  position:absolute;
+  inset:0;
+  z-index:120;
+  background:var(--bg);
+  opacity:0;
+  pointer-events:none;
+  transform:translateY(40px);
+  transition:
+    opacity 420ms cubic-bezier(0.22,1,0.36,1),
+    transform 420ms cubic-bezier(0.22,1,0.36,1);
+}
+.detail-page.is-open{
+  opacity:1;
+  pointer-events:auto;
+  transform:translateY(0);
+}
+
+.detail-scroll{
+  position:absolute;
+  inset:0;
+  overflow-y:auto;
+  padding-bottom:300px;
+  scrollbar-width:none;
+}
+.detail-scroll::-webkit-scrollbar{display:none}
+
+.img-box{
+  background:var(--gray);
+  overflow:hidden;
+}
+.img-box img{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+}
+
+/* 顶部大图：与页面同宽，按图片原始比例显示 */
+.detail-hero{
+  width:100%;
+  height:auto;
+  background:var(--gray);
+}
+.detail-hero img{
+  width:100%;
+  height:auto;
+  object-fit:contain;
+  display:block;
+}
+
+.detail-intro{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  column-gap:var(--gap);
+  padding:50px 50px 150px;
+}
+
+.detail-title h1{
+  font-size:60px;
+  line-height:60px;
+  letter-spacing:-0.055em;
+}
+
+.detail-tags{
+  margin-top:50px;
+  display:grid;
+  grid-template-columns:auto auto;
+  justify-content:start;
+  column-gap:20px;
+  row-gap:0;
+  color:#9a9a9a;
+  font-size:28px;
+  line-height:37.8px;
+}
+
+.detail-copy{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  column-gap:var(--gap);
+  font-size:28px;
+  line-height:37.8px;
+  letter-spacing:-0.02em;
+}
+
+.section-title{
+  padding:0 50px;
+  margin-bottom:50px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  column-gap:var(--gap);
+}
+
+.section-title h2{
+  font-size:60px;
+  line-height:60px;
+  letter-spacing:-0.055em;
+}
+
+.spec-link{
+  align-self:start;
+  color:#999;
+  font-size:28px;
+  line-height:37.8px;
+}
+
+.spec-row{
+  padding:0 50px 150px;
+  display:grid;
+  grid-template-columns:600px 1fr;
+  column-gap:var(--gap);
+  align-items:start;
+}
+
+.box-left{
+  width:600px;
+  height:600px;
+}
+
+.box-right{
+  width:100%;
+  height:500px;
+}
+
+.caption{
+  margin-top:20px;
+  display:flex;
+  gap:20px;
+  color:#999;
+  font-size:28px;
+  line-height:37.8px;
+}
+
+.spec-lines{
+  padding:0 50px 150px;
+}
+
+.line-block{
+  height:50px;
+  background:var(--gray);
+  margin-bottom:20px;
+}
+
+.line-block.short{
+  width:1500px;
+  margin-left:310px;
+}
+
+.line-block.mid{
+  width:1300px;
+  margin-left:430px;
+}
+
+.line-caption-a{
+  margin-left:310px;
+  margin-bottom:70px;
+}
+
+.line-caption-b{
+  margin-left:430px;
+  margin-bottom:70px;
+}
+
+.bar-chart{
+  height:280px;
+  display:flex;
+  align-items:flex-end;
+  gap:80px;
+  padding-left:20px;
+  overflow:hidden;
+}
+
+.bar{
+  width:120px;
+  background:var(--gray);
+}
+
+.bar:nth-child(1){height:260px}
+.bar:nth-child(2){height:210px}
+.bar:nth-child(3){height:170px}
+.bar:nth-child(4){height:150px}
+.bar:nth-child(5){height:125px}
+.bar:nth-child(6){height:105px}
+.bar:nth-child(7){height:72px}
+.bar:nth-child(8){height:58px}
+
+.marathon-section{
+  padding:150px 50px 0;
+}
+
+.marathon-section h2{
+  font-size:60px;
+  line-height:60px;
+  letter-spacing:-0.055em;
+  margin-bottom:50px;
+}
+
+.hero-img{
+  width:100%;
+  height:780px;
+  margin-bottom:50px;
+}
+
+.image-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  column-gap:50px;
+  align-items:start;
+}
+
+.tall-img{
+  width:100%;
+  height:950px;
+}
+
+.side-stack{
+  display:grid;
+  grid-template-rows:360px 540px;
+  row-gap:50px;
+}
+
+.small-img{
+  width:100%;
+  height:100%;
+}
+</style>
+</head>
+
+<body>
+<div class="viewport">
+  <div class="stage">
+
+    <div class="edge-mask left" id="edgeLeft"></div>
+    <div class="edge-mask right" id="edgeRight"></div>
+
+    <header class="header">
+      <div class="header-left en" id="homeBtn">Shokz</div>
+      <div class="header-center"><span class="zh">检索</span><br><span class="en">Search</span></div>
+      <div class="header-right"><span class="zh">信息</span><br><span class="en">Info</span></div>
+    </header>
+
+    <section class="video-intro" id="videoIntro">
+      <video id="introVideo" src="./intro01.mp4" muted playsinline preload="auto"></video>
+    </section>
+
+    <section class="cards-scene" id="cardsScene">
+      <div class="cards-track" id="cardsTrack">
+
+        <div class="card red"><div class="card-note note-red"><span class="zh">公司手册</span><br><span class="en-text">Company Handbook</span></div><div class="card-fill red"></div></div>
+        <div class="card red"><div class="card-note note-red"><span class="zh">商务赠礼</span><br><span class="en-text">Corporate Gifts</span></div><div class="card-fill red"></div></div>
+        <div class="card red"><div class="card-note note-red"><span class="zh">校园招聘</span><br><span class="en-text">Campus Recruitment</span></div><div class="card-fill red"></div></div>
+
+        <div class="card orange"><div class="card-note note-orange"><span class="zh">公司建设</span><br><span class="en-text">Company Development</span></div><div class="card-fill orange"></div></div>
+        <div class="card orange"><div class="card-note note-orange"><span class="zh">团建活动</span><br><span class="en-text">Team-Building</span></div><div class="card-fill orange"></div></div>
+        <div class="card orange"><div class="card-note note-orange"><span class="zh">部门支持</span><br><span class="en-text">Department Support</span></div><div class="card-fill orange"></div></div>
+
+        <div class="card purple"><div class="card-note note-purple"><span class="zh">培训</span><br><span class="en-text">Training Courses</span></div><div class="card-fill purple"></div></div>
+        <div class="card purple"><div class="card-note note-purple"><span class="zh">讲座</span><br><span class="en-text">Lecture</span></div><div class="card-fill purple"></div></div>
+        <div class="card green"><div class="card-note note-green"><span class="zh">节日礼</span><br><span class="en-text">Festival Gifts</span></div><div class="card-fill green"></div></div>
+
+        <div class="card blue" data-detail="marathon">
+          <div class="card-note note-blue"><span class="zh">欢乐跑</span><br><span class="en-text">Corporate Marathon</span></div>
+          <img class="card-image" src="./assets/cards/marathon.png" alt="Shokz Marathon">
+        </div>
+
+        <div class="card blue"><div class="card-note note-blue"><span class="zh">韶音文创</span><br><span class="en-text">SHOKZ Creative Industries</span></div><div class="card-fill blue"></div></div>
+        <div class="card blue"><div class="card-note note-blue"><span class="zh">虎咪 IP</span><br><span class="en-text">HUMI IP</span></div><div class="card-fill blue"></div></div>
+        <div class="card blue"><div class="card-note note-blue"><span class="zh">悦享圈</span><br><span class="en-text">Corporate Culture</span></div><div class="card-fill blue"></div></div>
+
+        <div class="card black"><div class="card-note note-black"><span class="zh">物料规范</span><br><span class="en-text">Design Specifications</span></div><div class="card-fill black"></div></div>
+
+      </div>
+    </section>
+
+    <section class="detail-page" id="marathonDetail">
+      <div class="detail-scroll">
+
+        <div class="detail-hero">
+          <img src="./assets/detail/marathon-cover.png" alt="Shokz Marathon Cover">
+        </div>
+
+        <div class="detail-intro">
+          <div class="detail-title">
+            <h1><span class="zh">韶音欢乐跑</span><br><span class="en-text">Shokz Marathon</span></h1>
+            <div class="detail-tags">
+              <span class="zh">企业文化</span>
+              <span class="en-text">Corporate Culture</span>
+              <span class="zh">线下活动</span>
+              <span class="en-text">In-Person Events</span>
+            </div>
+          </div>
+
+          <div class="detail-copy">
+            <p class="zh">作为 Nike 旗下的专业户外性能品牌，ACG 源于 Nike 对户外环境、复杂地形与多变天气的长期探索，它不仅是应对任何环境的“全天候装备”，也代表了一种更主动的户外态度。</p>
+            <p class="en-text">As Nike’s professional outdoor performance brand, ACG stems from Nike’s long-standing exploration of outdoor environments, challenging terrain, and unpredictable weather. It is not only all-weather gear designed to handle uncertainty, but also embodies a more proactive approach to the outdoors.</p>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <h2><span class="zh">物料尺寸</span><br><span class="en-text">Material Dimensions</span></h2>
+          <div class="spec-link">
+            <span class="zh">+ 规范文件</span>
+            <span class="en-text">Specifications Document</span>
+          </div>
+        </div>
+
+        <div class="spec-row">
+          <div class="box-left img-box">
+            <img src="./assets/detail/material-left.png" alt="Material Left">
+          </div>
+
+          <div>
+            <div class="box-right img-box">
+              <img src="./assets/detail/material-right.png" alt="Material Right">
+            </div>
+            <div class="caption">
+              <span class="zh">企业文化</span>
+              <span class="en-text">Corporate Culture</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-lines">
+          <div class="line-block short"></div>
+          <div class="caption line-caption-a">
+            <span class="zh">企业文化</span>
+            <span class="en-text">Corporate Culture</span>
+          </div>
+
+          <div class="line-block mid"></div>
+          <div class="caption line-caption-b">
+            <span class="zh">企业文化</span>
+            <span class="en-text">Corporate Culture</span>
+          </div>
+
+          <div class="bar-chart">
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+            <div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div>
+          </div>
+        </div>
+
+        <div class="marathon-section">
+          <h2><span class="zh">2026 石岩司庆跑</span><br><span class="en-text">2026 Shokz Marathon</span></h2>
+
+          <div class="hero-img img-box">
+            <img src="./assets/detail/marathon-hero.png" alt="2026 Shokz Marathon">
+          </div>
+
+          <div class="image-grid">
+            <div class="tall-img img-box">
+              <img src="./assets/detail/marathon-left.png" alt="Marathon Left">
+            </div>
+
+            <div class="side-stack">
+              <div class="small-img img-box">
+                <img src="./assets/detail/marathon-right-top.png" alt="Marathon Right Top">
+              </div>
+              <div class="small-img img-box">
+                <img src="./assets/detail/marathon-right-bottom.png" alt="Marathon Right Bottom">
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+const DESIGN_W = 2048;
+const DESIGN_H = 1152;
+
+const videoIntro = document.getElementById("videoIntro");
+const introVideo = document.getElementById("introVideo");
+const cardsScene = document.getElementById("cardsScene");
+const cardsTrack = document.getElementById("cardsTrack");
+const cards = [...document.querySelectorAll(".card")];
+
+const marathonDetail = document.getElementById("marathonDetail");
+const homeBtn = document.getElementById("homeBtn");
+const edgeLeft = document.getElementById("edgeLeft");
+const edgeRight = document.getElementById("edgeRight");
+
+const FPS = 60;
+const AUTO_STOP_FRAME = 75;
+
+const AUTO_STOP_T = 0.12;
+const VIDEO_END_T = 0.78;
+const CARD_START_T = 0.72;
+const CARD_FULL_T = 1.0;
+
+const VIDEO_MIN_SECONDS = 5.5;
+const ASSUMED_FPS = 60;
+const VIDEO_MAX_SPEED_PER_FRAME =
+  (VIDEO_END_T - AUTO_STOP_T) / (VIDEO_MIN_SECONDS * ASSUMED_FPS);
+
+const VIDEO_SCROLL_POWER = 0.12;
+const CARD_SCROLL_POWER = 0.018;
+
+const VIDEO_MAX_WHEEL_STEP = 0.12;
+const CARD_MAX_WHEEL_STEP = 0.06;
+
+const FRICTION = 0.84;
+const VIDEO_MAX_VELOCITY = 0.024;
+const CARD_MAX_VELOCITY = 0.008;
+
+const CARD_MAX_SPEED_PER_FRAME = 0.0032;
+
+const OVER_SCROLL_LIMIT = 0.08;
+const BOUNCE_DISTANCE = 34;
+const BOUNCE_FOLLOW = 0.06;
+
+let videoReady = false;
+let autoStopped = false;
+let detailOpen = false;
+
+let timeline = 0;
+let targetTimeline = 0;
+let velocity = 0;
+let lastWheelDirection = 0;
+
+let bounceTarget = 0;
+let bounceCurrent = 0;
+
+function clamp(v,min,max){return Math.max(min,Math.min(max,v))}
+function lerp(a,b,t){return a + (b-a) * t}
+
+function mapRange(v,inMin,inMax,outMin,outMax){
+  const p = clamp((v-inMin)/(inMax-inMin),0,1);
+  return outMin + (outMax-outMin) * p;
+}
+
+function easeInOutCubic(t){
+  return t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2;
+}
+
+function frameToTime(frame){return frame / FPS}
+
+function maxVideoFrame(){
+  if(!introVideo.duration || isNaN(introVideo.duration)) return AUTO_STOP_FRAME;
+  return Math.floor(introVideo.duration * FPS);
+}
+
+function updateStageScale(){
+  const scale = Math.min(innerWidth / DESIGN_W, innerHeight / DESIGN_H);
+  document.documentElement.style.setProperty("--stage-scale", scale);
+}
+
+function autoPlayTo75(){
+  introVideo.currentTime = 0;
+  introVideo.play().catch(()=>{});
+
+  function tick(){
+    const f = introVideo.currentTime * FPS;
+
+    if(f >= AUTO_STOP_FRAME){
+      introVideo.pause();
+      introVideo.currentTime = frameToTime(AUTO_STOP_FRAME);
+
+      autoStopped = true;
+      timeline = AUTO_STOP_T;
+      targetTimeline = AUTO_STOP_T;
+
+      animate();
+      return;
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+}
+
+function updateTimeline(t){
+  if(!videoReady) return;
+
+  const videoEndFrame = maxVideoFrame();
+
+  let videoFrame;
+
+  if(t <= AUTO_STOP_T){
+    videoFrame = mapRange(t,0,AUTO_STOP_T,0,AUTO_STOP_FRAME);
+  }else{
+    videoFrame = mapRange(t,AUTO_STOP_T,VIDEO_END_T,AUTO_STOP_FRAME,videoEndFrame);
+  }
+
+  videoFrame = clamp(videoFrame,0,videoEndFrame);
+  introVideo.pause();
+  introVideo.currentTime = frameToTime(videoFrame);
+
+  const videoFade = clamp((t - CARD_START_T) / (VIDEO_END_T - CARD_START_T),0,1);
+  const cardP = clamp((t - CARD_START_T) / (CARD_FULL_T - CARD_START_T),0,1);
+
+  videoIntro.style.opacity = 1 - videoFade;
+  cardsScene.style.opacity = cardP > 0 ? 1 : 0;
+  cardsScene.classList.toggle("is-active", cardP > 0 && !detailOpen);
+
+  if(targetTimeline > CARD_FULL_T && lastWheelDirection > 0){
+    const over = clamp((targetTimeline - CARD_FULL_T) / OVER_SCROLL_LIMIT,0,1);
+    bounceTarget = (1 - Math.pow(1 - over,3)) * (1 - over) * BOUNCE_DISTANCE;
+  }else{
+    bounceTarget = 0;
+  }
+
+  bounceCurrent += (bounceTarget - bounceCurrent) * BOUNCE_FOLLOW;
+
+  updateCards(cardP,bounceCurrent);
+}
+
+function updateCards(cardP,bounceX=0){
+  const trackWidth = cardsTrack.scrollWidth;
+  const startX = -trackWidth - 120;
+  const endX = 10;
+  const easedP = easeInOutCubic(cardP);
+  const x = lerp(startX,endX,easedP);
+
+  cardsTrack.style.transform = `translate3d(${x + bounceX}px,0,0)`;
+}
+
+function animate(){
+  velocity *= FRICTION;
+
+  targetTimeline = clamp(
+    targetTimeline + velocity,
+    AUTO_STOP_T,
+    CARD_FULL_T + OVER_SCROLL_LIMIT
+  );
+
+  if(targetTimeline >= CARD_FULL_T) velocity *= 0.45;
+
+  const diff = targetTimeline - timeline;
+
+  const maxStep =
+    timeline < CARD_START_T
+      ? VIDEO_MAX_SPEED_PER_FRAME
+      : CARD_MAX_SPEED_PER_FRAME;
+
+  timeline += clamp(diff,-maxStep,maxStep);
+
+  updateTimeline(timeline);
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener("wheel",e=>{
+  if(detailOpen) return;
+
+  e.preventDefault();
+
+  if(!videoReady || !autoStopped) return;
+
+  lastWheelDirection = Math.sign(e.deltaY);
+
+  const inCard = targetTimeline >= CARD_START_T;
+
+  const power = inCard ? CARD_SCROLL_POWER : VIDEO_SCROLL_POWER;
+  const maxStep = inCard ? CARD_MAX_WHEEL_STEP : VIDEO_MAX_WHEEL_STEP;
+  const maxVelocity = inCard ? CARD_MAX_VELOCITY : VIDEO_MAX_VELOCITY;
+
+  let delta = e.deltaY / 120 * power;
+  delta = clamp(delta,-maxStep,maxStep);
+
+  targetTimeline = clamp(
+    targetTimeline + delta,
+    AUTO_STOP_T,
+    CARD_FULL_T + OVER_SCROLL_LIMIT
+  );
+
+  velocity += delta * 0.12;
+  velocity = clamp(velocity,-maxVelocity,maxVelocity);
+
+  const instantStep =
+    inCard
+      ? CARD_MAX_SPEED_PER_FRAME * 0.6
+      : VIDEO_MAX_SPEED_PER_FRAME * 1.2;
+
+  timeline += clamp(targetTimeline - timeline,-instantStep,instantStep);
+
+  updateTimeline(timeline);
+},{passive:false});
+
+cards.forEach(card=>{
+  card.addEventListener("mouseenter",()=>{
+    if(detailOpen) return;
+    cards.forEach(c=>c.classList.remove("is-active-card"));
+    card.classList.add("is-active-card");
+  });
+
+  card.addEventListener("mouseleave",()=>{
+    card.classList.remove("is-active-card");
+  });
+
+  card.addEventListener("click",()=>{
+    if(card.dataset.detail === "marathon") openDetail();
+  });
+});
+
+function openDetail(){
+  detailOpen = true;
+  cards.forEach(c=>c.classList.remove("is-active-card"));
+  marathonDetail.classList.add("is-open");
+  cardsScene.classList.remove("is-active");
+
+  edgeLeft.style.opacity = "0";
+  edgeRight.style.opacity = "0";
+}
+
+function closeDetail(){
+  detailOpen = false;
+  marathonDetail.classList.remove("is-open");
+
+  edgeLeft.style.opacity = "1";
+  edgeRight.style.opacity = "1";
+
+  if(cardsScene.style.opacity !== "0"){
+    cardsScene.classList.add("is-active");
+  }
+}
+
+homeBtn.addEventListener("click",()=>{
+  if(detailOpen) closeDetail();
+});
+
+window.addEventListener("keydown",e=>{
+  if(e.key === "Escape" && detailOpen) closeDetail();
+});
+
+introVideo.addEventListener("loadedmetadata",()=>{
+  videoReady = true;
+  autoPlayTo75();
+});
+
+updateStageScale();
+updateCards(0);
+
+window.addEventListener("resize",()=>{
+  updateStageScale();
+  updateTimeline(timeline);
+});
+</script>
+</body>
+</html>
